@@ -1,0 +1,341 @@
+SectionVerb {
+        EnableSequence [
+
+        ]
+
+        DisableSequence [
+
+        ]
+
+        Value {
+                TQ "HiFi"
+                PulseAudioSinkModargs "ignore_dB=yes"
+        }
+
+}
+
+SectionDevice."Speaker" {
+        Comment "Speaker Rx device"
+
+        ConflictingDevice [
+                "Headphones"
+        ]
+
+        EnableSequence [
+
+                cset "name='aw8896_speaker_switch' On"
+                cset "name='ABOX UAIF1 SPK' SIFS0"
+                cset "name='ABOX SPUS OUT3' SIFS0"
+                cset "name='ABOX SPUS ASRC3' 1"
+                cset "name='ABOX RDMA3_A' BD_MIXER"
+                cset "name='ABOX BD_SRCCOM0_A' VPCMOUT_DAI0"
+                cset "name='ABOX BD_SRCCOM1_A' VPCMOUT_DAI1"
+                cset "name='ABOX BD_SRCCOM2_A' VPCMOUT_DAI2"
+                cset "name='ABOX BD_SRCCOM3_A' VPCMOUT_DAI3"
+        ]
+
+        DisableSequence [
+
+                cset "name='aw8896_speaker_switch' Off"
+                cset "name='ABOX UAIF1 SPK' RESERVED"
+                cset "name='ABOX SPUS OUT3' RESERVED"
+                cset "name='ABOX SPUS ASRC3' 1"
+                cset "name='ABOX BD_SRCCOM0_A' None"
+                cset "name='ABOX BD_SRCCOM1_A' None"
+                cset "name='ABOX BD_SRCCOM2_A' None"
+                cset "name='ABOX BD_SRCCOM3_A' None"
+        ]
+
+        Value {
+                PlaybackChannels "2"
+                PlaybackVolume "aw8896_rx_volume"
+        }
+
+}
+
+SectionDevice."Headphones" {
+        Comment "Headset Rx device"
+
+        ConflictingDevice [
+                "Speaker"
+        ]
+
+        EnableSequence [
+
+                cset "name='ABOX UAIF0 SPK' SIFS0"
+                cset "name='ABOX SPUS OUT3' SIFS0"
+                cset "name='ABOX SPUS ASRC3' 1"
+                cset "name='ABOX RDMA3_A' BD_MIXER"
+                cset "name='ABOX BD_SRCCOM0_A' VPCMOUT_DAI0"
+                cset "name='ABOX BD_SRCCOM1_A' VPCMOUT_DAI1"
+                cset "name='ABOX BD_SRCCOM2_A' VPCMOUT_DAI2"
+                cset "name='ABOX BD_SRCCOM3_A' VPCMOUT_DAI3"
+                cset "name='DAC Center Mixer' LR/2"
+                cset "name='EP EP On' 0"
+                cset "name='HP HP On' 1"
+                cset "name='DAC Center Gain' 136"
+                cset "name='DAC Gain' 150 150"
+                cset "name='AVC Gain' 6"
+                cset "name='INP_SEL_L' AMIC_L ADC_L"
+                cset "name='INP_SEL_R' AMIC_L ADC_R"
+                cset "name='ADCL Mixer MIC1L Switch' 1"
+                cset "name='ADCR Mixer MIC1R Switch' 0"
+                cset "name='AMIC Bias' 1"
+                cset "name='MIC1 MIC1 On' 1"
+                cset "name='ABOX WDMA4 Width' 16"
+                cset "name='ABOX WDMA4 Channel' 2"
+                cset "name='ABOX WDMA4 Rate' 48000"
+                cset "name='ABOX WDMA4 Period' 240"
+                cset "name='ABOX AUDIO_DAMPER0_A' BD_MIXER"
+                cset "name='ABOX VSS_TXADAPTER_B' AUDIO_DAMPER0"
+                cset "name='ABOX VSS_TXADAPTER_A' WDMA4"
+                cset "name='ABOX SIFM4' WDMA"
+                cset "name='ABOX MCD_TXSE1_A' VSS_TXADAPTER"
+                cset "name='ABOX MCD_TXSE2_A' MCD_TXSE1"
+                cset "name='ABOX VSSIF_TX_A' MCD_TXSE2"
+                cset "name='ABOX NSRC4' UAIF0"
+                cset "name='ABOX VPCMIN_DAI3_A' MCD_TXSE2"
+                cset "name='ABOX VPCMIN_DAI0_A' WDMA4"
+                cset "name='ABOX CALLREC_B' MCD_TXSE2"
+                cset "name='ABOX VPCMIN_DAI5_A' CALLREC"
+                cset "name='ABOX Sound Type' VOICE"
+        ]
+
+        DisableSequence [
+
+                cset "name='ABOX UAIF0 SPK' RESERVED"
+                cset "name='ABOX SPUS OUT3' RESERVED"
+                cset "name='ABOX SPUS ASRC3' 1"
+                cset "name='ABOX BD_SRCCOM0_A' None"
+                cset "name='ABOX BD_SRCCOM1_A' None"
+                cset "name='ABOX BD_SRCCOM2_A' None"
+                cset "name='ABOX BD_SRCCOM3_A' None"
+                cset "name='EP EP On' 0"
+                cset "name='HP HP On' 0"
+                cset "name='DAC Center Gain' 0"
+                cset "name='DAC Gain' 0 0"
+                cset "name='AMIC Bias' 0"
+                cset "name='MIC1 MIC1 On' 0"
+                cset "name='ABOX WDMA4 Width' 16"
+                cset "name='ABOX WDMA4 Channel' 2"
+                cset "name='ABOX WDMA4 Rate' 48000"
+                cset "name='ABOX WDMA4 Period' 240"
+                cset "name='ABOX SIFM4' WDMA"
+                cset "name='ABOX MCD_TXSE1_A' None"
+                cset "name='ABOX MCD_TXSE2_A' None"
+                cset "name='ABOX NSRC4' RESERVED"
+        ]
+
+        Value {
+                PlaybackChannels "2"
+        }
+
+}
+
+SectionDevice."Headphones and Speaker" {
+        Comment "Headset and Speaker"
+
+        ConflictingDevice [
+                "Speaker"
+                "Headphones"
+        ]
+
+        EnableSequence [
+
+                cset "name='ABOX SPUS ASRC3' 1"
+                cset "name='ABOX RDMA3_A' BD_MIXER"
+                cset "name='ABOX SPUS OUT3' SIFS0"
+                cset "name='ABOX SIFM0' WDMA"
+                cset "name='ABOX RDMA7_A' WDMA0"
+                cset "name='ABOX SPUS OUT7' SIFS1"
+                cset "name='ABOX SIFS1' SPUS OUT7"
+                cset "name='ABOX UAIF0 SPK' SIFS0"
+                cset "name='ABOX UAIF1 SPK' SIFS1"
+                cset "name='ABOX NSRC0' SIFS0"
+                cset "name='ABOX NSRC0 Bridge' 1"
+                cset "name='ABOX BD_SRCCOM0_A' VPCMOUT_DAI0"
+                cset "name='ABOX BD_SRCCOM1_A' VPCMOUT_DAI1"
+                cset "name='ABOX BD_SRCCOM2_A' VPCMOUT_DAI2"
+                cset "name='ABOX BD_SRCCOM3_A' VPCMOUT_DAI3"
+                cset "name='aw8896_speaker_switch' On"
+                cset "name='DAC Center Mixer' LR/2"
+                cset "name='EP EP On' 0"
+                cset "name='HP HP On' 1"
+        ]
+
+        DisableSequence [
+
+                cset "name='ABOX SPUS ASRC3' 1"
+                cset "name='ABOX SPUS OUT3' RESERVED"
+                cset "name='ABOX SIFM0' WDMA"
+                cset "name='ABOX SPUS OUT7' SIFS1"
+                cset "name='ABOX SIFS1' RESERVED"
+                cset "name='ABOX UAIF0 SPK' RESERVED"
+                cset "name='ABOX UAIF1 SPK' RESERVED"
+                cset "name='ABOX NSRC0' RESERVED"
+                cset "name='ABOX BD_SRCCOM0_A' None"
+                cset "name='ABOX BD_SRCCOM1_A' None"
+                cset "name='ABOX BD_SRCCOM2_A' None"
+                cset "name='ABOX BD_SRCCOM3_A' None"
+                cset "name='aw8896_speaker_switch' Off"
+                cset "name='EP EP On' 0"
+                cset "name='HP HP On' 0"
+        ]
+
+        Value {
+                PlaybackChannels "2"
+        }
+
+}
+
+SectionDevice."Call" {
+        Comment "Call forwarding"
+
+        ConflictingDevice [
+                "Headphones"
+        ]
+
+        EnableSequence [
+
+                cset "name='ABOX SPUS OUT3' SIFS0"
+                cset "name='ABOX SPUS ASRC3' 1"
+                cset "name='ABOX RDMA3_A' BD_MIXER"
+                cset "name='ABOX BD_SRCCOM0_A' VPCMOUT_DAI0"
+                cset "name='ABOX BD_SRCCOM1_A' VPCMOUT_DAI1"
+                cset "name='ABOX BD_SRCCOM2_A' VPCMOUT_DAI2"
+                cset "name='ABOX BD_SRCCOM3_A' VPCMOUT_DAI3"
+                cset "name='ABOX MCD_RXSE_A' VSS_RXBRIDGE"
+                cset "name='ABOX WDMA1 Width' 16"
+                cset "name='ABOX RDMA5 Channel' 2"
+                cset "name='ABOX RDMA5 Rate' 32000"
+                cset "name='ABOX RDMA5 Period' 640"
+                cset "name='ABOX RDMA5_A' MCD_RXSE"
+                cset "name='ABOX RDMA5_B' VPCMOUT_DAI4"
+                cset "name='ABOX SPUS OUT5' SIFS4"
+                cset "name='ABOX SIFS4' SPUS OUT5"
+                cset "name='ABOX SIFM0' WDMA"
+                cset "name='ABOX NSRC0' SIFS4"
+                cset "name='ABOX FWD_OUT_A' WDMA0"
+                cset "name='ABOX Sound Type' CALLFWD"
+                cset "name='ABOX WDMA4 Width' 16"
+                cset "name='ABOX WDMA4 Channel' 2"
+                cset "name='ABOX WDMA4 Rate' 48000"
+                cset "name='ABOX WDMA4 Period' 240"
+                cset "name='ABOX VSS_TXADAPTER_A' WDMA4"
+                cset "name='ABOX SIFM4' WDMA"
+                cset "name='ABOX MCD_TXSE1_A' VSS_TXADAPTER"
+                cset "name='ABOX MCD_TXSE2_A' MCD_TXSE1"
+                cset "name='ABOX VSSIF_TX_A' MCD_TXSE2"
+                cset "name='ABOX NSRC4' SIFS0"
+                cset "name='ABOX WDMA1 Width' 16"
+                cset "name='ABOX WDMA1 Channel' 2"
+                cset "name='ABOX WDMA1 Rate' 48000"
+                cset "name='ABOX WDMA1 Period' 240"
+                cset "name='ABOX SIFM1' WDMA"
+                cset "name='ABOX NSRC1' SIFS0"
+                cset "name='ABOX NSRC1 Bridge' 1"
+                cset "name='ABOX VSS_TXADAPTER_B' WDMA1"
+                cset "name='ABOX VPCMIN_DAI0_A' WDMA0"
+                cset "name='ABOX VPCMIN_DAI3_A' MCD_TXSE2"
+        ]
+
+        DisableSequence [
+
+                cset "name='ABOX SPUS OUT3' RESERVED"
+                cset "name='ABOX SPUS ASRC3' 1"
+                cset "name='ABOX BD_SRCCOM0_A' None"
+                cset "name='ABOX BD_SRCCOM1_A' None"
+                cset "name='ABOX BD_SRCCOM2_A' None"
+                cset "name='ABOX BD_SRCCOM3_A' None"
+                cset "name='ABOX MCD_RXSE_A' None"
+                cset "name='ABOX SPUS OUT5' RESERVED"
+                cset "name='ABOX SIFS4' RESERVED"
+                cset "name='ABOX SIFM0' WDMA"
+                cset "name='ABOX NSRC0' RESERVED"
+                cset "name='ABOX WDMA4 Width' 16"
+                cset "name='ABOX WDMA4 Channel' 2"
+                cset "name='ABOX WDMA4 Rate' 48000"
+                cset "name='ABOX WDMA4 Period' 240"
+                cset "name='ABOX SIFM4' WDMA"
+                cset "name='ABOX MCD_TXSE1_A' None"
+                cset "name='ABOX MCD_TXSE2_A' None"
+                cset "name='ABOX NSRC4' RESERVED"
+                cset "name='ABOX SIFM1' WDMA"
+                cset "name='ABOX NSRC1' RESERVED"
+        ]
+
+        Value {
+                PlaybackChannels "2"
+        }
+
+}
+
+SectionDevice."HeadsetMic" {
+        Comment "Headset Tx device"
+
+        ConflictingDevice [
+        ]
+
+        EnableSequence [
+
+                cset "name='INP_SEL_L' AMIC_L ADC_L"
+                cset "name='INP_SEL_R' AMIC_L ADC_R"
+                cset "name='ADCL Mixer MIC1L Switch' 1"
+                cset "name='ADCR Mixer MIC1R Switch' 0"
+                cset "name='AMIC Bias' 1"
+                cset "name='MIC1 MIC1 On' 1"
+                cset "name='ABOX NSRC4' UAIF0"
+                cset "name='ABOX SIFM4' WDMA"
+                cset "name='ABOX VPCMIN_DAI0_A' WDMA4"
+                cset "name='ABOX VPCMIN_DAI2_A' WDMA4"
+        ]
+
+        DisableSequence [
+
+                cset "name='AMIC Bias' 0"
+                cset "name='MIC1 MIC1 On' 0"
+                cset "name='ABOX NSRC4' RESERVED"
+                cset "name='ABOX SIFM4' WDMA"
+        ]
+
+        Value {
+                CaptureChannels "1"
+        }
+
+}
+
+SectionDevice."MediaMic" {
+        Comment "MediaMic Tx device"
+
+        ConflictingDevice [
+                "HeadsetMic"
+        ]
+
+        EnableSequence [
+
+                cset "name='INP_SEL_L' AMIC_L ADC_L"
+                cset "name='INP_SEL_R' AMIC_L ADC_R"
+                cset "name='ADCL Mixer MIC1L Switch' 1"
+                cset "name='ADCR Mixer MIC1R Switch' 0"
+                cset "name='AMIC Bias' 1"
+                cset "name='MIC1 MIC1 On' 1"
+                cset "name='ABOX NSRC4' UAIF0"
+                cset "name='ABOX SIFM4' WDMA"
+                cset "name='ABOX VPCMIN_DAI0_A' WDMA4"
+                cset "name='ABOX VPCMIN_DAI2_A' WDMA4"
+        ]
+
+        DisableSequence [
+
+                cset "name='AMIC Bias' 0"
+                cset "name='MIC1 MIC1 On' 0"
+                cset "name='ABOX NSRC4' RESERVED"
+                cset "name='ABOX SIFM4' WDMA"
+        ]
+
+        Value {
+                CaptureChannels "1"
+        }
+
+}
+

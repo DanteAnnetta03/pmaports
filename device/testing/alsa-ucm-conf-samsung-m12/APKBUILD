@@ -1,0 +1,25 @@
+# Maintainer: Richard Acayan <mailingradian@gmail.com>
+pkgname=alsa-ucm-conf-samsung-m12
+pkgver=1
+pkgrel=0
+pkgdesc="ALSA UCM configuration for Samsung M12"
+url="https://postmarketos.org"
+arch="aarch64"
+license="GPL-2.0-only"
+source="
+	Exynos3830-Made.conf
+	HiFi
+"
+options="!check"
+
+package() {
+	# install audio config files
+	mkdir -p "$pkgdir"/usr/share/alsa/ucm2/conf.d/Exynos3830-Made/
+	cp "$srcdir/Exynos3830-Made.conf" "$pkgdir"/usr/share/alsa/ucm2/conf.d/Exynos3830-Made/
+	cp "$srcdir/HiFi" "$pkgdir"/usr/share/alsa/ucm2/conf.d/Exynos3830-Made/
+}
+
+sha512sums="
+3f16636d2740729b4fc81899a2c0d604997211d15146a5bcacce4a7b1b0fc97cd6f594b619b49bb4e99e44824ba500b63fab8b0ce3565a57eacbd65f23b496e1  Exynos3830-Made.conf
+110cb69faf3212b3af0b30e299c0fbaf5705cad62ba42eecdcd1c7f846993ba3a66ebf8efb73810d723662c6d609be75dfa6444c4caf36edec75356b60426a50  HiFi
+"
