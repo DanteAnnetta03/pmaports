@@ -1,0 +1,98 @@
+# Reference: <https://postmarketos.org/vendorkernel>
+# Kernel config based on: arch/arm64/configs/(CHANGEME!)
+
+pkgname=linux-samsung-m12
+pkgver=4.19.111
+pkgrel=0
+pkgdesc="Samsung Galaxy M12 kernel"
+arch="aarch64"
+_carch="arm64"
+_flavor="samsung-m12"
+url="https://kernel.org"
+license="GPL-2.0-only"
+options="!strip !check !tracedeps pmb:cross-native pmb:kconfigcheck-nftables"
+makedepends="
+	bash
+	bc
+	bison
+	devicepkg-dev
+	findutils
+	flex
+	openssl-dev
+	perl
+	clang
+	python3
+	xz
+	coreutils
+	linux-headers
+	openssl
+	android-tools
+"
+
+# Source
+_repository="android_kernel_samsung-m127f_a13"
+_commit="015d55dfaa2916ad64ef97e8d4cd7f860d6a4e96"
+_config="config-$_flavor.$arch"
+source="
+	$pkgname-$_commit.tar.gz::https://github.com/SpacingBat3/$_repository/archive/$_commit.tar.gz
+	$_config
+	kconfig_fix.patch
+	fix_dtbo_add_simplefb.patch
+	decon_swapped_colors.patch
+	latestgcc.patch
+	remove_bootloader_cmdline.patch
+	fix_dts.patch
+	fix_null_dereference.patch
+"
+builddir="$srcdir/$_repository-$_commit"
+_outdir="out"
+
+prepare() {
+	export REPLACE_GCCH=0
+	default_prepare
+	. downstreamkernel_prepare
+}
+
+build() {
+	unset LDFLAGS
+	make O="$_outdir" ARCH="$_carch" CC="${CC:-gcc}" \
+		KBUILD_BUILD_VERSION="$((pkgrel + 1 ))-postmarketOS"
+}
+
+package() {
+	downstreamkernel_package "$builddir" "$pkgdir" "$_carch" \
+		"$_flavor" "$_outdir"
+	mv "$_outdir/arch/arm64/boot/dts/exynos/exynos3830.dtb" ./dtb
+	mkdtboimg create "$_outdir/arch/arm64/boot/dts/exynos/exynos3830.dtb" dtb --custom1=0xff
+	install -Dm644 "$_outdir/arch/arm64/boot/dts/exynos/exynos3830.dtb" \
+		"$pkgdir/boot/dtbs/exynos3830.dtb"
+
+	openssl genpkey -algorithm RSA -out private_key.pem -pkeyopt rsa_keygen_bits:4096
+	mkdtboimg create mergeddtbos "$_outdir/arch/arm64/boot/dts/samsung/m12/m12_eur_open_w00_r00.dtbo" "$_outdir/arch/arm64/boot/dts/samsung/m12/m12_eur_open_w00_r01.dtbo" --custom0=0x1 --custom1=0x20
+	avbtool add_hash_footer \
+    --partition_name dtbo \
+    --partition_size 8388608 \
+    --image ./mergeddtbos \
+    --algorithm SHA256_RSA4096 \
+    --key private_key.pem \
+    --rollback_index 0 \
+    --rollback_index_location 0 \
+    --hash_algorithm sha256 \
+    --salt 410d077de4f56d37687ef60f5654af60adc510787cd81b25682d8161660771b7
+
+    install -Dm644 "./mergeddtbos" \
+		"$pkgdir/boot/dtbo.img"
+
+}
+
+sha512sums="
+57faea165f09d9c8b97c84f5c86c1208d5d24e5cf4b083c52c3e375b77ad5a4c78d12ab1bf55607d578e8e208c9304cbfc94463fd11e6819d39aa9e017a0e458  linux-samsung-m12-015d55dfaa2916ad64ef97e8d4cd7f860d6a4e96.tar.gz
+c65c2045e5bafcd16113181b2c6af3afbe692dfc16577551bd5da57f17951839152f8781791f4ba6129c40860ee8ae62de261c1b6c6eacd428e6c4e5d6e899f5  config-samsung-m12.aarch64
+81493612c6a8a1dadac1d35c5a04e3f49f050a5ca1d518fb64fc946b1c3901796c2689e06925e505d6a51cc9505b5d431a5f3e7fcdad67f007b304e5eedc2a39  kconfig_fix.patch
+083eb30761d096cb08bb58432b31a79bdb689d5dcfbe3f327fb90dcf29c7f1204e5333d7989d968e9bad0c657d508d7d2bed50b09f8e00deedb6fdc0182fd2f1  fix_dtbo_add_simplefb.patch
+1ce9537a50a21e24925a37a0693552813f4e6b670b539c429716515cd44cd2859839b09e3deaa8a15cd44ea6da308b1408384f59919fee28ff13184a2c0668fd  decon_swapped_colors.patch
+f8a81edbb56a22cc436a50bae3557b6f860a539180782b484ed37226b1ef36a50d44c3e6bb589fcf64db90d81e00bd4a62e307e27f38d84c23b3b6a8415c8f57  latestgcc.patch
+a76fdde2ff4e65b244527ac4efc66a69d4ed18e3f9bb6baa741f0611a18097484d3c6edde7986fd6af165e01e9c0965d393bf46da19f468acc7f4bad20f9049c  remove_bootloader_cmdline.patch
+2100511ca2a558cf0edcbde3af294817d87741fbc76bfef86970af4c85e15c1792e02ad06ad3feaa12bb4f03ed5544d7c3e329bc39c703d7a443b50162163af0  fix_dts.patch
+defd30448e6ee66b7fa9c021acf418f983b8c409cf8938bdeac1eee1b9a197a9c92db621351bc35d5a69abebdfaa8cc1b44e2a255779b9aca5734ca4745718fd  fix_null_dereference.patch
+"
