@@ -2,7 +2,7 @@
 pkgname=device-samsung-m12
 pkgdesc="Samsung Galaxy M12"
 pkgver=0.1
-pkgrel=0
+pkgrel=10
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -14,9 +14,23 @@ depends="
 	linux-samsung-m12
 	firmware-samsung-m12
 	alsa-ucm-conf-samsung-m12
+	watchdog
+	wpa_supplicant
+	dhcpcd
+	iw
+	wireless-tools
+	kbd
+	kbd-legacy
+	font-terminus
+	networkmanager
+	networkmanager-openrc
+	networkmanager-wifi
+	networkmanager-cli
+	networkmanager-tui
 
 "
-makedepends="devicepkg-dev"
+makedepends="devicepkg-dev pigz"
+install="$pkgname.post-install"
 source="
 	deviceinfo
 	modules-initfs
@@ -28,9 +42,41 @@ build() {
 
 package() {
 	devicepkg_package $startdir $pkgname
+
+	# This device's bootloader/TZ starts the hardware watchdog before
+	# Linux boots (CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED), and nothing pets
+	# it without this, causing a hard reboot a few seconds after boot.
+	mkdir -p "$pkgdir"/etc/runlevels/default
+	ln -sf /etc/init.d/watchdog "$pkgdir"/etc/runlevels/default/watchdog
+
+	# NetworkManager manages wpa_supplicant and DHCP itself, so dhcpcd is
+	# not auto-started (it would fight NetworkManager over interfaces).
+	ln -sf /etc/init.d/networkmanager "$pkgdir"/etc/runlevels/default/networkmanager
+
+	# Latin American keyboard layout + larger console font, applied at boot.
+	# The actual /etc/conf.d/loadkeys and /etc/conf.d/consolefont files are
+	# owned by kbd-openrc and openrc respectively, so their values get set
+	# in post-install instead of packaging our own copies (which would
+	# conflict on file ownership).
+	ln -sf /etc/init.d/loadkeys "$pkgdir"/etc/runlevels/default/loadkeys
+	ln -sf /etc/init.d/consolefont "$pkgdir"/etc/runlevels/default/consolefont
+
+	# fbcon=rotate: on the kernel cmdline has no effect on this
+	# simple-framebuffer driver. Writing to the sysfs rotate_all file at
+	# boot does work; rotate_all (not rotate) is required because rotate
+	# only affects the virtual terminal that is active at the time it is
+	# written, not the others. Apply landscape rotation via the "local"
+	# openrc service. Value 3 = 270 degrees (CCW).
+	mkdir -p "$pkgdir"/etc/local.d
+	cat > "$pkgdir"/etc/local.d/rotate.start <<-EOF
+		#!/bin/sh
+		echo 3 > /sys/class/graphics/fbcon/rotate_all
+	EOF
+	chmod +x "$pkgdir"/etc/local.d/rotate.start
+	ln -sf /etc/init.d/local "$pkgdir"/etc/runlevels/default/local
 }
 
 sha512sums="
-1a80bd93192c78302595c640f7158692632cd82ba23997a30d822cc36ce1880b90f9e84e3e75ae1eb3663620aedf2be2d3e80e9edc4ff170933729d42306e6ee  deviceinfo
+7c4adc6d84d71c41b484f633d1014d1f92ff8f77a349f09151ba4814ee618c3d26fd6cb334b53b7c21a395849ff5f969ce21fcb86440e0f42c3a6288c8a01aea  deviceinfo
 e70bae17df23dcaaaea0e2d3616556f04baa23f8ee1357785c0f539bf97282d8ddff53953e155b72689bb73beb38c2da3d08de2a61e866684edfa10a6593885d  modules-initfs
 "
