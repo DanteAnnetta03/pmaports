@@ -3,7 +3,7 @@
 
 pkgname=linux-samsung-m12
 pkgver=4.19.111
-pkgrel=0
+pkgrel=1
 pkgdesc="Samsung Galaxy M12 kernel"
 arch="aarch64"
 _carch="arm64"
@@ -15,6 +15,7 @@ makedepends="
 	bash
 	bc
 	bison
+	build-base
 	devicepkg-dev
 	findutils
 	flex
@@ -87,7 +88,7 @@ package() {
 
 sha512sums="
 57faea165f09d9c8b97c84f5c86c1208d5d24e5cf4b083c52c3e375b77ad5a4c78d12ab1bf55607d578e8e208c9304cbfc94463fd11e6819d39aa9e017a0e458  linux-samsung-m12-015d55dfaa2916ad64ef97e8d4cd7f860d6a4e96.tar.gz
-c65c2045e5bafcd16113181b2c6af3afbe692dfc16577551bd5da57f17951839152f8781791f4ba6129c40860ee8ae62de261c1b6c6eacd428e6c4e5d6e899f5  config-samsung-m12.aarch64
+5d2914da314a47eabbfed10bc91a0fadc7ff0e5033f1e51408153d7bbce556348d0a9598c68a1b04e73029070329f3b5b9c68a56d5daf672cccb2af10c5c70c3  config-samsung-m12.aarch64
 81493612c6a8a1dadac1d35c5a04e3f49f050a5ca1d518fb64fc946b1c3901796c2689e06925e505d6a51cc9505b5d431a5f3e7fcdad67f007b304e5eedc2a39  kconfig_fix.patch
 083eb30761d096cb08bb58432b31a79bdb689d5dcfbe3f327fb90dcf29c7f1204e5333d7989d968e9bad0c657d508d7d2bed50b09f8e00deedb6fdc0182fd2f1  fix_dtbo_add_simplefb.patch
 1ce9537a50a21e24925a37a0693552813f4e6b670b539c429716515cd44cd2859839b09e3deaa8a15cd44ea6da308b1408384f59919fee28ff13184a2c0668fd  decon_swapped_colors.patch

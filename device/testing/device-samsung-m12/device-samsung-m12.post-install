@@ -1,0 +1,28 @@
+#!/bin/sh
+# mkinitfs' file hooks look for losetup at /usr/sbin/losetup, but this
+# build has no usr-merge, so the losetup package only installs it to
+# /sbin/losetup. Symlink it so mkinitfs can find it. Done as a
+# post-install trigger (not a packaged file) to avoid conflicting with
+# the losetup package's own ownership of the "losetup" command.
+if [ ! -e /usr/sbin/losetup ]; then
+	ln -sf /sbin/losetup /usr/sbin/losetup
+fi
+
+# Latin American keyboard layout + larger console font. These config files
+# are owned by kbd-openrc and openrc, so they're edited in place instead of
+# being packaged (which would conflict on file ownership).
+if [ -f /etc/conf.d/loadkeys ]; then
+	sed -i 's/^keymap=.*/keymap="la-latin1"/' /etc/conf.d/loadkeys
+fi
+if [ -f /etc/conf.d/consolefont ]; then
+	sed -i 's/^consolefont=.*/consolefont="ter-132b"/' /etc/conf.d/consolefont
+fi
+
+# wpa_supplicant-openrc adds its own standalone service to the default
+# runlevel as part of its own install. NetworkManager manages
+# wpa_supplicant itself (as a library, not the standalone daemon), so
+# having both running at once makes the standalone one grab the wifi
+# interface first and NetworkManager reports it as "unmanaged".
+rm -f /etc/runlevels/default/wpa_supplicant
+
+exit 0
