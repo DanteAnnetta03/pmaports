@@ -10,83 +10,171 @@ manager, shell, NetworkManager frontend, etc.) — that part is
 straightforward once the device boots reliably and is not
 device-specific.
 
-## Status
+## Status: what works / what doesn't
 
-- Boots to a stable console / lightweight X11 window manager (tested
-  with i3). No crashes or reboots once the fixes below are applied.
-- Working: WiFi (via NetworkManager), audio (ALSA/PulseAudio), console
-  and X11 screen rotation, Latin American keyboard layout, battery
-  status, USB.
-- **No GPU acceleration, no Wayland.** `CONFIG_DRM` is not set in this
-  kernel (downstream vendor kernel, no mainlined DRM/KMS driver exists
-  for this SoC's display controller). This rules out every Wayland
-  compositor (phosh, sxmo, plasma-mobile, etc.) permanently, unless
-  someone does the work of porting/writing a DRM driver. X11 works via
-  `xf86-video-fbdev` (pure framebuffer, no acceleration, no dynamic
-  rotation — see "Known issues" below).
-- Docker/containerd: daemon starts but cannot create the default bridge
-  network, see "Known issues".
-- No camera. The camera/ISP kernel driver stack was intentionally
-  stripped (see "Why the kernel config was changed").
+**Works:**
 
-## Prerequisites / build tooling notes
+- Stable boot (console and X11), no crashes or reboots once the fixes
+  in this document are applied.
+- WiFi, via NetworkManager.
+- Audio playback (ALSA/PulseAudio).
+- Console and X11 screen rotation (landscape).
+- Latin American console keyboard layout, larger console font.
+- Battery status reporting.
+- USB (data).
+- A lightweight X11 window manager (tested with i3; anything that
+  doesn't need GPU acceleration should work the same way).
 
-This device was built with `pmbootstrap` `3.0.0_alpha`. At the time of
-this port, that specific version had a handful of bugs that prevented a
-full device build from completing. If you hit any of the following
-while building, these are pmbootstrap-side issues, not pmaports issues,
-and may already be fixed in a newer pmbootstrap release — check before
-patching:
+**Doesn't work / not supported:**
 
-- `apk_static.py`: a false "downgrade attack" detection triggers on
-  perfectly valid `pkgrel` bumps (e.g. `1.0-r5` vs `1.0`), aborting the
-  build.
-- `helpers/apk.py`: `_compute_progress` fails to parse newer apk's
-  progress-fd output, which appends a word (e.g. `install`) after the
-  byte count on some lines.
-- `build/init.py`: `pigz` is not installed into the native chroot,
+- **No camera.** The camera/ISP kernel driver stack was intentionally
+  disabled to shrink the kernel image (see "Why the kernel config was
+  changed"). Re-enabling it is possible but requires finding another
+  way to fit `boot.img` in the `BOOT` partition.
+- **Docker / containerd cannot create containers.** The daemon starts
+  but fails setting up the default bridge network. Root cause and TODO
+  below.
+- **No GPU acceleration, no Wayland**, and no acceleration in X11
+  either. Root cause and implications below.
+
+**TODO: Docker support.** `dockerd` fails with:
+```
+failed to add jump rules to ipv4 NAT table ... iptables failed:
+Warning: Extension addrtype revision 0 not supported, missing kernel module?
+```
+`CONFIG_NETFILTER_XT_MATCH_ADDRTYPE` and `CONFIG_BRIDGE_NETFILTER` are
+both disabled in `config-samsung-m12.aarch64`; everything else Docker's
+default bridge network needs (`NF_NAT`, `NF_TABLES`, `IP_NF_NAT`,
+`IP_NF_IPTABLES`) is already enabled. Enabling those two options and
+rebuilding the kernel should fix this specific error. **Not done yet**
+in this fork — pending because it needs a full kernel
+rebuild + reflash cycle to verify, and because Docker's kernel
+requirements beyond basic networking (cgroups, namespaces, overlayfs
+for image layers) have not been checked yet, since the daemon never
+gets that far currently. Whoever picks this up should enable both
+options, rebuild, retest `dockerd` in the foreground to see the next
+error (if any), and iterate.
+
+**TODO / unlikely to ever be fixed: no DRM/KMS, no GPU, no Wayland.**
+`CONFIG_DRM` is not set anywhere in this kernel — confirmed by reading
+the actual `.config`, not assumed from a symptom. This is a downstream
+vendor (Samsung/Exynos) kernel with no mainlined, upstreamable DRM
+driver for this SoC's display controller (Exynos 850 / 3830). Concretely
+this means:
+- No Wayland compositor can ever run on this kernel as-is (phosh, sxmo,
+  plasma-mobile, wlroots-based anything — all require DRM/KMS). This is
+  not a missing-package problem, it's a missing-driver problem.
+- X11 only works through `xf86-video-fbdev`, a pure software
+  framebuffer driver with **no 2D/3D acceleration of any kind** and no
+  dynamic rotation support (see "Known issues" for the static rotation
+  workaround).
+- Any video playback, browser, or app that expects GPU-accelerated
+  rendering will be slow or may not render at all; this is a hardware
+  driver limitation, not something fixable by installing a different
+  package.
+- The only way to actually change this is porting or writing a real
+  DRM/KMS driver for the Exynos 850 display controller (a large,
+  separate kernel development effort, out of scope for this port).
+
+## Dependencies
+
+To build and flash this port from scratch you need, on your PC:
+
+- **A patched `pmbootstrap`.** Plain upstream `pmbootstrap 3.0.0_alpha`
+  has a handful of bugs that block a full device build from
+  completing (see "pmbootstrap bugs hit during this port" below). This
+  fork was built against
+  [Dust417/pmbootstrap](https://gitlab.com/Dust417/pmbootstrap), branch
+  `heimdall-dtbo`, with those bugs patched. These may already be fixed
+  in a newer official pmbootstrap release — check the currently
+  released version's changelog before assuming you need the patches.
+- **`heimdall` >= 2.2.2, built from source.** Distro-packaged versions
+  (e.g. `2.0.2` on Debian/Ubuntu) fail with libusb errors talking to
+  this device. Build from
+  [git.sr.ht/~grimler/Heimdall](https://git.sr.ht/~grimler/Heimdall);
+  needs `libusb-1.0-0-dev` (or your distro's equivalent) to build.
+- **Odin4** (Samsung's official Linux flashing tool). Used to flash
+  `boot.img`/`dtbo.img`/`vbmeta.img` to the phone's internal
+  partitions. Runs natively on Linux; needs the right udev rules to see
+  the device in download mode (Odin4's own installer/docs cover this).
+- **`avbtool`** (from Android's AVB tooling — e.g. `pip install
+  avbtool`, or use the copy bundled with a Samsung/postmarketOS
+  `devicepkg-dev`/mkbootimg toolchain if you already have one). Needed
+  to build a `vbmeta.img` with verification disabled, since the kernel
+  isn't signed with Samsung's keys.
+- **A PC with an SD card reader.** Large transfers to this device over
+  USB (both `heimdall` and Odin4) are unreliable — writing a full
+  rootfs image (`userdata.img`, 1.7GB+) consistently failed partway
+  through in this port regardless of cable/port. Writing the rootfs to
+  an external SD card with `dd` from a PC, instead of flashing it to
+  internal storage, avoids this entirely (see steps below).
+
+### pmbootstrap bugs hit during this port
+
+If you use plain upstream pmbootstrap and hit any of these, they are
+pmbootstrap-side issues (not pmaports), fixed on the
+`Dust417/pmbootstrap` `heimdall-dtbo` branch referenced above:
+
+- `pmb/chroot/apk_static.py`: a false "downgrade attack" detection
+  triggers on perfectly valid `pkgrel` bumps (e.g. `1.0-r5` vs `1.0`),
+  aborting the build.
+- `pmb/helpers/apk.py` (`_compute_progress`): fails to parse newer
+  apk's progress-fd output, which appends a word (e.g. `install`)
+  after the byte count on some lines.
+- `pmb/build/init.py`: `pigz` is not installed into the native chroot,
   which crossdirect's compression wrapper needs.
-- `install/partition.py`: occasional partition-table race condition
-  right after partitioning (before `mkfs`); running `partprobe` /
-  `udevadm settle` helps but did not fully eliminate the need to
-  manually clean up stale loop devices and bind mounts between retries.
-- apk intermittently reports a bare `1 error` with zero diagnostic
-  detail during device package installs, even when every requested
-  package installs successfully (verified by checking the installed
-  db). Cause not found; can be worked around by treating it as
-  non-fatal.
+- `pmb/install/partition.py`: occasional partition-table race
+  condition right after partitioning (before `mkfs`); running
+  `partprobe` / `udevadm settle` helps but did not fully eliminate the
+  need to manually clean up stale loop devices and bind mounts between
+  retries (`umount` any leftover `chroot_native/dev/install*` mounts
+  and `losetup -d` the associated loop device before retrying if
+  `mkfs` fails with exit code 1).
+- `pmb/chroot/apk.py` (`install_run_apk`): apk intermittently reports a
+  bare `1 error` with zero diagnostic detail during device package
+  installs, even when every requested package installs successfully
+  (verified by checking the installed db afterwards). Cause not found;
+  worked around by treating it as non-fatal instead of aborting.
 
-## Build & flash
+## Building the images
 
-Large file transfers over USB (both `heimdall` and Odin4) to this
-device were unreliable — writing the full rootfs (`userdata.img`,
-1.7GB+) consistently failed partway through regardless of cable/port.
-The approach that worked reliably:
-
-1. Build normally with `pmbootstrap install` targeting the
-   `heimdall-bootimg` flash method.
-2. Flash only the small partitions (`boot.img`, `dtbo.img`,
-   `vbmeta.img`) via Odin4 (AP/BOOT/DTBO/VBMETA_SYSTEM slots). These
-   are small (tens of MB) and transfer reliably.
-3. Write the rootfs to an external SD card instead of internal
-   `USERDATA`, using `dd` directly from a PC (`dd if=... of=/dev/sdX
-   bs=4M status=progress`). Set `deviceinfo_external_storage="true"`
-   (already set) and boot with the SD card inserted.
-4. AVB verification must be disabled for the `VBMETA_SYSTEM` partition
-   (matches `deviceinfo_flash_heimdall_partition_vbmeta`), since the
-   generated boot image is not signed with Samsung's keys:
-   `avbtool make_vbmeta_image --flags 2 ...` (flag 2 = verification
-   disabled).
-
-`boot.img` must fit within the `BOOT` partition's size (read the exact
-size from the PIT table via `heimdall print-pit`, sectors × 512 bytes —
-do not assume a round number). Two changes were needed to make it fit
-after adding all the packages this port depends on:
-
-- `deviceinfo_initfs_compression="lzma"` (not `xz` or `zstd:best` —
-  those are not valid values for postmarketos-mkinitfs and are silently
-  rejected/ignored).
-- Stripping the camera/ISP kernel driver stack (see below).
+1. Clone the patched `pmbootstrap` (`heimdall-dtbo` branch) and this
+   pmaports fork (`samsung-m12` branch).
+2. `pmbootstrap init` — pick vendor `samsung`, codename `m12`, the
+   `testing` channel, and no UI (or any UI that doesn't need GPU
+   acceleration — see "Status" above for why).
+3. `pmbootstrap install` — this builds `linux-samsung-m12` and
+   `device-samsung-m12` (and their dependencies) and produces, inside
+   the pmbootstrap work directory: a `boot.img` (kernel + initramfs,
+   Android boot image format), a `dtbo.img`, and a raw rootfs image.
+4. Build `vbmeta.img` with verification disabled, targeting the
+   `VBMETA_SYSTEM` partition (matches
+   `deviceinfo_flash_heimdall_partition_vbmeta`):
+   `avbtool make_vbmeta_image --flags 2 -o vbmeta.img` (flag `2` =
+   verification disabled; adjust padding/size to match the
+   `VBMETA_SYSTEM` partition's actual size from your device's PIT
+   table, see next step).
+5. Read the real partition sizes with `heimdall print-pit` (size in
+   sectors × 512 bytes — do not assume round numbers, they vary by
+   firmware region/revision). `boot.img` must fit within the `BOOT`
+   partition; this port needed `deviceinfo_initfs_compression="lzma"`
+   (`xz`/`zstd:best` are not valid postmarketos-mkinitfs values and are
+   silently ignored) plus stripping the camera/ISP kernel driver stack
+   (see "Why the kernel config was changed") to fit.
+6. Package `boot.img`, `dtbo.img`, and `vbmeta.img` into a `.tar.md5`
+   for Odin4 (a plain tar with a trailing md5sum line appended).
+   **Gotcha:** the md5sum line inside the file must reference the
+   short relative filename (e.g. `mypackage.tar`), not a full/absolute
+   path, or Odin4 fails to parse the file and rejects it.
+7. Flash that `.tar.md5` with Odin4 (AP slot) — this writes
+   `boot.img`→`BOOT`, `dtbo.img`→`DTBO`, `vbmeta.img`→`VBMETA_SYSTEM`,
+   per the `deviceinfo_flash_heimdall_partition_*` mapping.
+8. Write the rootfs image produced in step 3 directly to an SD card
+   from your PC: `dd if=<rootfs image> of=/dev/sdX bs=4M
+   status=progress` (double-check the device node — this overwrites
+   the entire card). `deviceinfo_external_storage="true"` is already
+   set, so the device looks for a bootable rootfs on external storage.
+9. Insert the SD card and boot.
 
 ## Why the kernel config was changed
 
@@ -164,23 +252,9 @@ after adding all the packages this port depends on:
 
 ## Known issues
 
-- **Docker cannot start containers.** `dockerd` fails during bridge
-  network setup:
-  ```
-  failed to add jump rules to ipv4 NAT table ... iptables failed:
-  Warning: Extension addrtype revision 0 not supported, missing kernel module?
-  ```
-  Root cause: `CONFIG_NETFILTER_XT_MATCH_ADDRTYPE` and
-  `CONFIG_BRIDGE_NETFILTER` are both disabled in the current kernel
-  config. Everything else Docker needs (`NF_NAT`, `NF_TABLES`,
-  `IP_NF_NAT`, `IP_NF_IPTABLES`) is already enabled. **Not yet fixed**
-  in this kernel config — enabling those two options and rebuilding
-  should resolve this specific error, but Docker's full kernel feature
-  requirements (cgroups, namespaces, overlayfs) have not been
-  exhaustively verified beyond this point, since the daemon fails
-  before reaching them.
-- **No GPU/Wayland**, see "Status" above — not fixable without a real
-  DRM driver port.
+For Docker and the DRM/GPU/Wayland situation, see the TODO items under
+"Status: what works / what doesn't" above.
+
 - **`xf86-video-fbdev` has no dynamic RandR rotation support at all**
   (confirmed in the driver's own docs) — `xrandr --rotate` fails
   outright ("cannot use rotation... reflection none"). Screen rotation
