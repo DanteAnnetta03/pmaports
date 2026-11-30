@@ -36,4 +36,8 @@ deviceinfo_flash_heimdall_partition_rootfs="USERDATA"
 deviceinfo_flash_heimdall_partition_dtbo="DTBO"
 deviceinfo_flash_heimdall_partition_vbmeta="VBMETA_SYSTEM"
 
+# Samsung bootloaders unpack Android sparse images; this keeps the
+# USERDATA transfer small (see README, "Installing without an SD card")
+deviceinfo_flash_sparse="true"
+
 deviceinfo_initfs_compression="lzma"

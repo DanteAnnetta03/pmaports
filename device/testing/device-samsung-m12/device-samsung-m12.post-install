@@ -18,6 +18,15 @@ if [ -f /etc/conf.d/consolefont ]; then
 	sed -i 's/^consolefont=.*/consolefont="ter-132b"/' /etc/conf.d/consolefont
 fi
 
+# The watchdog service enabled by this package is busybox's
+# (busybox-openrc), which fails with "WATCHDOG_DEV is not set" unless the
+# device is configured, and then the hardware watchdog reboots the phone
+# as soon as the UI comes up. The config file is owned by busybox-openrc,
+# so it is edited in place like the ones above.
+if [ -f /etc/conf.d/watchdog ]; then
+	sed -i 's|^WATCHDOG_DEV=.*|WATCHDOG_DEV="/dev/watchdog"|' /etc/conf.d/watchdog
+fi
+
 # wpa_supplicant-openrc adds its own standalone service to the default
 # runlevel as part of its own install. NetworkManager manages
 # wpa_supplicant itself (as a library, not the standalone daemon), so
