@@ -16,16 +16,34 @@ device-specific.
 
 - Stable boot (console and X11), no crashes or reboots once the fixes
   in this document are applied.
+- Running from the phone's internal storage (`USERDATA`, ~110 GB), no SD
+  card needed. See "Installing to internal storage".
+- **Touchscreen**, on the ILITEK ILI7806S panel (`lcdtype=0xAA7250`),
+  which is the one confirmed on the author's unit. See "Touchscreen".
 - WiFi, via NetworkManager.
-- Audio playback (ALSA/PulseAudio).
-- Console and X11 screen rotation (landscape).
-- Latin American console keyboard layout, larger console font.
+- Console keyboard layout (`la-latin1`), larger console font.
 - Battery status reporting.
 - USB (data).
-- A lightweight X11 window manager (tested with i3; anything that
-  doesn't need GPU acceleration should work the same way).
+- A lightweight X11 window manager (tested with i3, and with XFCE +
+  LightDM once the kernel compatibility patches below are applied;
+  anything that doesn't need GPU acceleration should work the same way).
+- The screen runs in its native **portrait** orientation. Rotation was
+  removed on purpose, see "Why the device package was changed".
+
+**Not verified on the other panel variants:** the M12 ships with one of
+several panels, each with its own touch controller (Novatek NT36525 /
+NT36675, or ILITEK). Only the ILITEK one has been tested on real
+hardware. See "Touchscreen".
 
 **Doesn't work / not supported:**
+
+- **No audio for now.** The ALSA PCMs exposed by `samsung-abox` crash
+  the kernel (`__memset` in `snd_pcm_hw_params`) as soon as PipeWire's
+  WirePlumber probes them, and the phone reboots (`reset_reason=4`).
+  Workaround while the broken PCM is not identified: disable WirePlumber's
+  ALSA monitor with
+  `/etc/wireplumber/wireplumber.conf.d/51-m12-disable-alsa.conf`
+  (`monitor.alsa = disabled`). Not yet part of the device package.
 
 - **No camera.** The camera/ISP kernel driver stack was intentionally
   disabled to shrink the kernel image (see "Why the kernel config was
@@ -80,14 +98,15 @@ this means:
 
 To build and flash this port from scratch you need, on your PC:
 
-- **A patched `pmbootstrap`.** Plain upstream `pmbootstrap 3.0.0_alpha`
-  has a handful of bugs that block a full device build from
-  completing (see "pmbootstrap bugs hit during this port" below). This
-  fork was built against
-  [Dust417/pmbootstrap](https://gitlab.com/Dust417/pmbootstrap), branch
-  `heimdall-dtbo`, with those bugs patched. These may already be fixed
-  in a newer official pmbootstrap release — check the currently
-  released version's changelog before assuming you need the patches.
+- **`pmbootstrap` 3.11.1 or newer (official).** The bugs listed under
+  "pmbootstrap bugs hit during this port" were found on
+  `3.0.0_alpha`, and the old `heimdall-dtbo` fork based on it
+  ([DanteAnnetta03/pmbootstrap](https://github.com/DanteAnnetta03/pmbootstrap))
+  no longer works against current Alpine edge (the install fails with
+  `var/run: Is a directory`). Use the official release, which already
+  supports `heimdall-bootimg` with a dtbo partition and
+  `deviceinfo_flash_sparse`. Its `pmbootstrap.py` runs straight from a
+  checkout (`git checkout 3.11.1`).
 - **`heimdall` >= 2.2.2, built from source.** Distro-packaged versions
   (e.g. `2.0.2` on Debian/Ubuntu) fail with libusb errors talking to
   this device. Build from
@@ -97,23 +116,24 @@ To build and flash this port from scratch you need, on your PC:
   `boot.img`/`dtbo.img`/`vbmeta.img` to the phone's internal
   partitions. Runs natively on Linux; needs the right udev rules to see
   the device in download mode (Odin4's own installer/docs cover this).
-- **`avbtool`** (from Android's AVB tooling — e.g. `pip install
-  avbtool`, or use the copy bundled with a Samsung/postmarketOS
-  `devicepkg-dev`/mkbootimg toolchain if you already have one). Needed
-  to build a `vbmeta.img` with verification disabled, since the kernel
-  isn't signed with Samsung's keys.
-- **A PC with an SD card reader.** Large transfers to this device over
-  USB (both `heimdall` and Odin4) are unreliable — writing a full
-  rootfs image (`userdata.img`, 1.7GB+) consistently failed partway
-  through in this port regardless of cable/port. Writing the rootfs to
-  an external SD card with `dd` from a PC, instead of flashing it to
-  internal storage, avoids this entirely (see steps below).
+- **`avbtool`**: use `avbtool.py` from AOSP's
+  [`platform/external/avb`](https://android.googlesource.com/platform/external/avb)
+  (`python3 avbtool.py`). The PyPI `avbtool` package is not the same
+  tool. Needed to build a `vbmeta.img` with verification disabled, since
+  the kernel isn't signed with Samsung's keys. Its output flag is
+  `--output`, not `-o`.
+- **`lz4`, `simg2img`** (`android-tools` / `android-sdk-libsparse-utils`):
+  used by `scripts/m12-pack.sh` and to turn the sparse rootfs back into
+  a raw image for `dd`.
 
 ### pmbootstrap bugs hit during this port
 
-If you use plain upstream pmbootstrap and hit any of these, they are
-pmbootstrap-side issues (not pmaports), fixed on the
-`Dust417/pmbootstrap` `heimdall-dtbo` branch referenced above:
+These were hit on the old `3.0.0_alpha` pmbootstrap and are kept for
+reference only. They are pmbootstrap-side issues (not pmaports), worked
+around on the old `heimdall-dtbo` fork. The current official 3.11.1
+release is what this port is built with now and does not need them (the
+fork's "treat `1 error` as non-fatal" workaround in particular hides real
+failures with current Alpine edge, so do not use it):
 
 - `pmb/chroot/apk_static.py`: a false "downgrade attack" detection
   triggers on perfectly valid `pkgrel` bumps (e.g. `1.0-r5` vs `1.0`),
@@ -138,43 +158,92 @@ pmbootstrap-side issues (not pmaports), fixed on the
 
 ## Building the images
 
-1. Clone the patched `pmbootstrap` (`heimdall-dtbo` branch) and this
-   pmaports fork (`samsung-m12` branch).
+1. Clone the official `pmbootstrap` (tag `3.11.1` or newer) and this
+   pmaports fork (branch `samsung-m12-main`, which is rebased on
+   current upstream `main`).
 2. `pmbootstrap init` — pick vendor `samsung`, codename `m12`, the
    `testing` channel, and no UI (or any UI that doesn't need GPU
-   acceleration — see "Status" above for why).
+   acceleration — see "Status" above for why; Sxmo's X11 flavour
+   `postmarketos-ui-sxmo-de-dwm` is the recommended touch UI).
 3. `pmbootstrap install` — this builds `linux-samsung-m12` and
-   `device-samsung-m12` (and their dependencies) and produces, inside
-   the pmbootstrap work directory: a `boot.img` (kernel + initramfs,
-   Android boot image format), a `dtbo.img`, and a raw rootfs image.
-4. Build `vbmeta.img` with verification disabled, targeting the
-   `VBMETA_SYSTEM` partition (matches
-   `deviceinfo_flash_heimdall_partition_vbmeta`):
-   `avbtool make_vbmeta_image --flags 2 -o vbmeta.img` (flag `2` =
-   verification disabled; adjust padding/size to match the
-   `VBMETA_SYSTEM` partition's actual size from your device's PIT
-   table, see next step).
-5. Read the real partition sizes with `heimdall print-pit` (size in
+   `device-samsung-m12` (and their dependencies). Because
+   `deviceinfo_flash_sparse="true"` is set, the rootfs is produced as an
+   Android **sparse** image. Run `pmbootstrap export <dir>` to get
+   `boot.img`, `dtbo.img` and `samsung-m12.img` in one place.
+4. Read the real partition sizes with `heimdall print-pit` (size in
    sectors × 512 bytes — do not assume round numbers, they vary by
    firmware region/revision). `boot.img` must fit within the `BOOT`
-   partition; this port needed `deviceinfo_initfs_compression="lzma"`
-   (`xz`/`zstd:best` are not valid postmarketos-mkinitfs values and are
-   silently ignored) plus stripping the camera/ISP kernel driver stack
-   (see "Why the kernel config was changed") to fit.
-6. Package `boot.img`, `dtbo.img`, and `vbmeta.img` into a `.tar.md5`
-   for Odin4 (a plain tar with a trailing md5sum line appended).
-   **Gotcha:** the md5sum line inside the file must reference the
-   short relative filename (e.g. `mypackage.tar`), not a full/absolute
-   path, or Odin4 fails to parse the file and rejects it.
-7. Flash that `.tar.md5` with Odin4 (AP slot) — this writes
-   `boot.img`→`BOOT`, `dtbo.img`→`DTBO`, `vbmeta.img`→`VBMETA_SYSTEM`,
-   per the `deviceinfo_flash_heimdall_partition_*` mapping.
-8. Write the rootfs image produced in step 3 directly to an SD card
-   from your PC: `dd if=<rootfs image> of=/dev/sdX bs=4M
-   status=progress` (double-check the device node — this overwrites
-   the entire card). `deviceinfo_external_storage="true"` is already
-   set, so the device looks for a bootable rootfs on external storage.
-9. Insert the SD card and boot.
+   partition, which is **44 MiB** on the author's unit; this port needed
+   `deviceinfo_initfs_compression="lzma"` (`xz`/`zstd:best` are not valid
+   postmarketos-mkinitfs values and are silently ignored) plus stripping
+   the camera/ISP driver stack and unused touch firmware (see "Why the
+   kernel config was changed") to fit.
+5. Package the small images for Odin4 with the guide's
+   `scripts/m12-pack.sh <export-dir> <out-dir>`. It checks that
+   `boot.img` fits `BOOT`, builds a `vbmeta.img` with AVB verification
+   disabled (`--flags 2`, the kernel isn't signed with Samsung's keys)
+   and writes `m12-boot.tar.md5` (`boot.img`→`BOOT`, `dtbo.img`→`DTBO`,
+   `vbmeta.img`→`VBMETA_SYSTEM`) and `m12-userdata.tar.md5`.
+   **Gotcha:** the md5sum line inside a `.tar.md5` must reference the
+   short relative filename, not a full path, or Odin4 rejects it.
+6. Flash `m12-boot.tar.md5` with Odin4 (AP slot) with the phone in
+   Download Mode.
+7. Install the rootfs on internal storage, see the next section.
+
+## Installing to internal storage
+
+The rootfs lives on `USERDATA` (`/dev/mmcblk0p38`, `PARTNAME` `userdata`,
+~110 GB: its block count is 0 in the PIT, i.e. "the rest of the disk").
+No SD card is involved.
+
+### What does not work: flashing USERDATA through Odin4
+
+`m12-userdata.tar.md5` (the rootfs as an LZ4-compressed sparse image) is
+still produced by `m12-pack.sh`, but **flashing it fails**. The
+bootloader answers `BOOTLOADER_FAIL` when the session ends:
+
+| Test (Odin4, to `USERDATA`) | Result |
+|---|---|
+| full rootfs, 590 MB LZ4 (1.12 GB expanded) | `EndSequenceFlash failed with BOOTLOADER_FAIL (code=-101)` |
+| 1 MiB test image | `EndSession failed with BOOTLOADER_FAIL (code=-1)` |
+| 49 KB test image | `EndSession failed with BOOTLOADER_FAIL (code=-1)` |
+| 8 MiB `dtbo.img` to `DTBO` | `Flashing completed successfully.` |
+
+So the failure is **not about size or transfer reliability**: a 49 KB file
+fails the same way and an 8 MiB one to another partition works. An
+earlier note in the install guide blamed "large USB transfers being
+unreliable"; that was wrong, because the sparse/LZ4 image is far smaller
+and fails identically. The bootloader refuses to write `USERDATA` in this
+state for a reason that has not been identified yet (candidates: a
+locked bootloader / OEM lock, or a protection specific to this partition).
+Anyone who finds the cause should replace this section.
+
+### What works: write it from the initramfs over USB mass storage
+
+The postmarketOS initramfs can expose any block device over USB, which
+bypasses the Download Mode protocol entirely:
+
+1. Flash `m12-boot.tar.md5` as usual, and boot. The initramfs cannot
+   find a root filesystem and drops to its debug shell (also reachable
+   with `pmos.debug-shell` on the kernel cmdline).
+2. Expose `USERDATA` to the PC. Either from the shell:
+   `setup_usb_storage_configfs /dev/mmcblk0p38`, or set
+   `pmos.usb-storage=/dev/mmcblk0p38` on the kernel cmdline.
+3. On the PC, the phone shows up as a mass-storage disk. Convert the
+   sparse image and write it (**check the device node with `lsblk`
+   first: `dd` overwrites whatever it is pointed at**):
+   ```sh
+   simg2img samsung-m12.img samsung-m12.raw.img
+   sudo dd if=samsung-m12.raw.img of=/dev/sdX bs=4M status=progress
+   sync
+   ```
+4. Reboot. The initramfs finds the root filesystem by its `pmOS_root`
+   label on the internal partition.
+
+The raw image is only as big as the filesystem `pmbootstrap` built
+(~2 GB), not the whole partition; growing it to use the ~110 GB is a
+separate step after boot (`resize2fs /dev/mmcblk0p38`) and has not been
+automated or documented as tested here.
 
 ## Why the kernel config was changed
 
@@ -192,8 +261,80 @@ pmbootstrap-side issues (not pmaports), fixed on the
   size (it only affects the separate, non-flashed `vmlinux` debug
   binary). Kept disabled since it doesn't hurt, but don't expect it to
   help if you're chasing image size on a similar device.
+- **ILITEK touch driver enabled** (`CONFIG_TOUCHSCREEN_ILITEK_ILI9881X`
+  and `_SPI`): it was disabled in the initial port. See "Touchscreen".
+  `touch_fw_m12_only.patch` keeps only the M12 firmware blobs embedded
+  in the kernel (ILITEK adds ~1.4 MB, half of it A12s hex files the M12
+  never loads), so `boot.img` still fits in `BOOT`.
 - **`build-base` added to `makedepends`**: was missing a host
   compiler/`make` to build the kernel at all.
+
+## Touchscreen
+
+The M12 ships with one of several TDDI panels, and the touch controller
+is chosen by the driver from the `lcdtype=` value the bootloader passes
+on the kernel cmdline (an `early_param` in `panel_drv.c`):
+
+| `lcdtype` | Panel / controller | Config |
+|---|---|---|
+| `0xaa240`, `0xa1240` | Novatek NT36525 (CSOT / DTC) | `CONFIG_TOUCHSCREEN_NT36xxx_HOSTDL_SPI` (already `=y`) |
+| `0x1af240` | Novatek NT36675 (LTPS) | same as above |
+| `0xa7250`, `0xaa7250` | ILITEK ILI9881X / ILI7806S | `CONFIG_TOUCHSCREEN_ILITEK_ILI9881X(_SPI)` |
+
+**Confirmed on hardware:** the author's unit reports `lcdtype=11170384`
+(`0xAA7250`, ILITEK ILI7806S, 720x1600 @ 90 Hz). With the ILITEK driver
+enabled and `ili9881x_spi_overread.patch` applied, the touch firmware
+(`16.6.9.0`) loads and the touchscreen works. The Novatek variants were
+already enabled but have **not** been tested.
+
+`ili9881x_spi_overread.patch` fixes out-of-bounds reads when building SPI
+write packets: both copies add the 1-3 byte header length to `wlen`
+before copying the payload. Newer GCC rejects this at compile time
+(`__read_overflow2` through FORTIFY_SOURCE), so the driver does not build
+with a current toolchain without it.
+
+To find out which panel a unit has:
+```sh
+cat /proc/cmdline | tr ' ' '\n' | grep lcdtype
+dmesg | grep -i -E "nvt|ili|tsp"
+cat /proc/bus/input/devices
+```
+
+## Kernel 4.19 vs. current userspace
+
+The vendor kernel is 4.19, but current Alpine edge userspace assumes
+5.x. Several failures that looked like desktop bugs were missing kernel
+features. Three are fixed with backports in `linux-samsung-m12`:
+
+- **`faccessat2.patch`** (upstream c8ffd8bcdad2, Linux 5.8). musl
+  implements `faccessat(..., AT_SYMLINK_NOFOLLOW)` through `faccessat2`
+  and returns `EINVAL` when it is missing, so GLib >= 2.80 treats files
+  as absent. xfce4-panel drops all its launchers and exits.
+- **`waitid_p_pidfd.patch`** (`P_PIDFD` part of 3695eae5fee0, Linux 5.4).
+  The kernel already had `pidfd_open()` and `CLONE_PIDFD`, but not
+  `waitid(P_PIDFD)`. GLib then reports children as exited immediately,
+  LightDM kills the X session seconds after it starts.
+- **`proc_fdinfo_ptrace_read.patch`** (7bc3fa0172a4, Linux 5.14). fdinfo
+  was `0400` and owned by the dump owner, so a process that dropped
+  privileges could not read its own. polkitd resolves callers through the
+  `Pid:` line of a pidfd's fdinfo, so every authorization failed with
+  "Process not found".
+
+Two more are userspace workarounds that are **not packaged yet**:
+
+- **bubblewrap >= 0.11 needs the new mount API** (`open_tree` /
+  `move_mount`, Linux 5.2), so every sandbox fails with "Can't open
+  source /usr: Function not implemented", and glycin (used by GTK to load
+  icons) aborts instead of falling back. Workaround: a `bwrap` shim in
+  `/usr/local/bin` that prints the error glycin expects ("No permissions
+  to create a new namespace") and exits 1, so it runs loaders
+  unsandboxed. Copy kept in the author's `flash/m12-bwrap-shim.sh`.
+- **Without DRM, elogind reports `CanGraphical=no`** and LightDM never
+  opens a session. Workaround: a udev rule giving `fb0` the
+  `master-of-seat` tag (`TAG+="master-of-seat"`).
+
+When a new app fails oddly, suspect a missing syscall first (look for
+`ENOSYS`/`EINVAL` in the logs).
 
 ## Why the device package was changed
 
@@ -205,6 +346,14 @@ pmbootstrap-side issues (not pmaports), fixed on the
   daemon — the device hard-reboots a few seconds after reaching
   userspace. Without this, the device does not boot at all, regardless
   of what desktop/window manager is or isn't installed.
+  **Current Alpine:** the standalone `watchdog` package no longer ships an
+  init script. `/etc/init.d/watchdog` is busybox's (`busybox-openrc`) and
+  refuses to start with "WATCHDOG_DEV is not set", after which the
+  hardware watchdog reboots the phone as soon as the UI comes up. The
+  package therefore depends on busybox's service only, and
+  `.post-install` sets `WATCHDOG_DEV="/dev/watchdog"` in
+  `/etc/conf.d/watchdog` (a file owned by `busybox-openrc`, so edited in
+  place with `sed`).
 - **NetworkManager instead of raw `wpa_supplicant` + `dhcpcd`**:
   `networkmanager`, `-openrc`, `-wifi`, `-cli`, `-tui` added, with its
   own service enabled at default runlevel. `dhcpcd` is still a
@@ -225,13 +374,20 @@ pmbootstrap-side issues (not pmaports), fixed on the
   them in place from `.post-install` (`sed -i`) instead of packaging
   its own copies — packaging a file that another package already owns
   causes a silent apk install failure.
-- **Screen rotation**: `/etc/local.d/rotate.start` writes
-  `3` to `/sys/class/graphics/fbcon/rotate_all` at boot.
-  **Gotcha:** `fbcon=rotate:N` on the kernel cmdline has **no effect**
-  on this simple-framebuffer driver — don't waste time on it. Also,
-  writing to `/sys/class/graphics/fbcon/rotate` (without `_all`) only
-  rotates whichever virtual terminal is active at the moment it's
-  written, not the others — you need `rotate_all`.
+- **No screen rotation (removed).** Earlier versions rotated the console
+  to landscape from `/etc/local.d/rotate.start`. That script is gone: the
+  panel's native orientation is portrait, which is what touch UIs (Sxmo)
+  expect, and a rotated X11 screen would also need the touchscreen
+  coordinates remapped. If you still want a landscape console, the only
+  thing that works is writing `3` to
+  `/sys/class/graphics/fbcon/rotate_all` at boot (`fbcon=rotate:N` on the
+  cmdline has **no effect** on this simple-framebuffer driver, and
+  `.../fbcon/rotate` without `_all` only rotates the active VT).
+- **Sparse rootfs** (`deviceinfo_flash_sparse="true"`): `pmbootstrap`
+  builds the rootfs as an Android sparse image (small, and the format
+  Samsung's flashing tools expect). It does **not** make Odin4 able to
+  write `USERDATA`, see "Installing to internal storage"; convert it with
+  `simg2img` before writing it with `dd`.
 - **`losetup` symlink fix** (`.post-install`): this build has no
   usr-merge, so the `losetup` package installs the binary to
   `/sbin/losetup`, but `mkinitfs`'s file hooks look for it at
@@ -257,8 +413,10 @@ For Docker and the DRM/GPU/Wayland situation, see the TODO items under
 
 - **`xf86-video-fbdev` has no dynamic RandR rotation support at all**
   (confirmed in the driver's own docs) — `xrandr --rotate` fails
-  outright ("cannot use rotation... reflection none"). Screen rotation
-  in X11 must be set statically via an `xorg.conf.d` snippet:
+  outright ("cannot use rotation... reflection none"). A static rotation
+  can be set via an `xorg.conf.d` snippet, but then the touchscreen
+  needs a matching coordinate transformation, which is why this port
+  stays in portrait:
   ```
   Section "Device"
       Identifier "Framebuffer0"
