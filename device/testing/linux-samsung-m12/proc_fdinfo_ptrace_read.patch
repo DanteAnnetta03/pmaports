@@ -1,0 +1,92 @@
+procfs: allow reading fdinfo with PTRACE_MODE_READ
+
+Backport of upstream commit 7bc3fa0172a4 (Linux 5.14). fdinfo files were
+0400 and owned by the task's dump owner, so a process that dropped
+privileges (non-dumpable, /proc/self owned by root) could not read the
+fdinfo of its own fds. polkitd 127 resolves every caller through the "Pid:"
+line of a pidfd's fdinfo; reading it failed with EACCES, so every
+authorization check ended in "Process not found" and the XFCE polkit agent
+could not register.
+
+--- a/fs/proc/fd.c
++++ b/fs/proc/fd.c
+@@ -12,6 +12,7 @@
+ #include <linux/fs.h>
+ 
+ #include <linux/proc_fs.h>
++#include <linux/ptrace.h>
+ 
+ #include "../mount.h"
+ #include "internal.h"
+@@ -69,8 +70,24 @@
+ 	return 0;
+ }
+ 
++static bool proc_fdinfo_access_allowed(struct inode *inode)
++{
++	bool allowed = false;
++	struct task_struct *task = get_proc_task(inode);
++
++	if (!task)
++		return false;
++
++	allowed = ptrace_may_access(task, PTRACE_MODE_READ_FSCREDS);
++	put_task_struct(task);
++	return allowed;
++}
++
+ static int seq_fdinfo_open(struct inode *inode, struct file *file)
+ {
++	if (!proc_fdinfo_access_allowed(inode))
++		return -EACCES;
++
+ 	return single_open(file, seq_show, inode);
+ }
+ 
+@@ -325,7 +342,7 @@
+ 	struct proc_inode *ei;
+ 	struct inode *inode;
+ 
+-	inode = proc_pid_make_inode(dentry->d_sb, task, S_IFREG | S_IRUSR);
++	inode = proc_pid_make_inode(dentry->d_sb, task, S_IFREG | S_IRUGO);
+ 	if (!inode)
+ 		return ERR_PTR(-ENOENT);
+ 
+@@ -351,8 +368,17 @@
+ 				  proc_fdinfo_instantiate);
+ }
+ 
++static int proc_fdinfo_permission(struct inode *inode, int mask)
++{
++	if ((mask & MAY_EXEC) && !proc_fdinfo_access_allowed(inode))
++		return -EACCES;
++
++	return generic_permission(inode, mask);
++}
++
+ const struct inode_operations proc_fdinfo_inode_operations = {
+ 	.lookup		= proc_lookupfdinfo,
++	.permission	= proc_fdinfo_permission,
+ 	.setattr	= proc_setattr,
+ };
+ 
+--- a/fs/proc/base.c
++++ b/fs/proc/base.c
+@@ -3198,7 +3198,7 @@
+ 	DIR("task",       S_IRUGO|S_IXUGO, proc_task_inode_operations, proc_task_operations),
+ 	DIR("fd",         S_IRUSR|S_IXUSR, proc_fd_inode_operations, proc_fd_operations),
+ 	DIR("map_files",  S_IRUSR|S_IXUSR, proc_map_files_inode_operations, proc_map_files_operations),
+-	DIR("fdinfo",     S_IRUSR|S_IXUSR, proc_fdinfo_inode_operations, proc_fdinfo_operations),
++	DIR("fdinfo",     S_IRUGO|S_IXUGO, proc_fdinfo_inode_operations, proc_fdinfo_operations),
+ 	DIR("ns",	  S_IRUSR|S_IXUGO, proc_ns_dir_inode_operations, proc_ns_dir_operations),
+ #ifdef CONFIG_NET
+ 	DIR("net",        S_IRUGO|S_IXUGO, proc_net_inode_operations, proc_net_operations),
+@@ -3609,7 +3609,7 @@
+  */
+ static const struct pid_entry tid_base_stuff[] = {
+ 	DIR("fd",        S_IRUSR|S_IXUSR, proc_fd_inode_operations, proc_fd_operations),
+-	DIR("fdinfo",    S_IRUSR|S_IXUSR, proc_fdinfo_inode_operations, proc_fdinfo_operations),
++	DIR("fdinfo",    S_IRUGO|S_IXUGO, proc_fdinfo_inode_operations, proc_fdinfo_operations),
+ 	DIR("ns",	 S_IRUSR|S_IXUGO, proc_ns_dir_inode_operations, proc_ns_dir_operations),
+ #ifdef CONFIG_NET
+ 	DIR("net",        S_IRUGO|S_IXUGO, proc_net_inode_operations, proc_net_operations),

@@ -1,0 +1,70 @@
+pidfd: add P_PIDFD to waitid()
+
+Backport of the waitid() part of upstream commit 3695eae5fee0 (Linux 5.4).
+This Android 4.19 kernel already has pidfd_open(), pidfd_send_signal() and
+CLONE_PIDFD, but not P_PIDFD. GLib >= 2.80 opens a pidfd for each child and
+then waits on it with waitid(P_PIDFD); here that fails with EINVAL, so GLib
+reports children as exited immediately. LightDM then kills the X session
+seconds after it starts and xfce4-session loses track of its children.
+
+--- a/include/uapi/linux/wait.h
++++ b/include/uapi/linux/wait.h
+@@ -17,6 +17,7 @@
+ #define P_ALL		0
+ #define P_PID		1
+ #define P_PGID		2
++#define P_PIDFD		3
+ 
+ 
+ #endif /* _UAPI_LINUX_WAIT_H */
+--- a/kernel/exit.c
++++ b/kernel/exit.c
+@@ -1571,6 +1571,26 @@
+ 	return retval;
+ }
+ 
++static struct pid *pidfd_get_pid(unsigned int fd)
++{
++	struct fd f;
++	struct pid *pid;
++
++	f = fdget(fd);
++	if (!f.file)
++		return ERR_PTR(-EBADF);
++
++	if (f.file->f_op == &pidfd_fops) {
++		pid = f.file->private_data;
++		get_pid(pid);
++	} else {
++		pid = ERR_PTR(-EBADF);
++	}
++
++	fdput(f);
++	return pid;
++}
++
+ static long kernel_waitid(int which, pid_t upid, struct waitid_info *infop,
+ 			  int options, struct rusage *ru)
+ {
+@@ -1599,11 +1619,20 @@
+ 		if (upid <= 0)
+ 			return -EINVAL;
+ 		break;
++	case P_PIDFD:
++		type = PIDTYPE_PID;
++		if (upid < 0)
++			return -EINVAL;
++
++		pid = pidfd_get_pid(upid);
++		if (IS_ERR(pid))
++			return PTR_ERR(pid);
++		break;
+ 	default:
+ 		return -EINVAL;
+ 	}
+ 
+-	if (type < PIDTYPE_MAX)
++	if (type < PIDTYPE_MAX && !pid)
+ 		pid = find_get_pid(upid);
+ 
+ 	wo.wo_type	= type;

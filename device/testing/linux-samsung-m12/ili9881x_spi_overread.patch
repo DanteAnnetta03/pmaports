@@ -1,0 +1,28 @@
+ili9881x: fix out-of-bounds reads when building SPI write packets
+
+Both copies add the 1-3 byte SPI header length to wlen before copying the
+payload, so they read that many bytes past the source buffer. For the
+fixed 9-byte PLL wakeup sequence newer GCC rejects this at compile time
+(__read_overflow2 via FORTIFY_SOURCE). Copy only the payload; the length
+sent over SPI (header + payload) is unchanged.
+
+--- a/drivers/input/touchscreen/ili9881x/ili9881x_spi.c
++++ b/drivers/input/touchscreen/ili9881x/ili9881x_spi.c
+@@ -302,7 +302,7 @@
+ 	index = 3;
+ 	wlen += index;
+ 
+-	ipio_memcpy(&wdata[index], wakeup, wlen, wlen);
++	ipio_memcpy(&wdata[index], wakeup, sizeof(wakeup), sizeof(wdata) - index);
+ 
+ 	input_info(true, ilits->dev, "%s Write dummy to wake up spi pll clk\n", __func__);
+ 	if (ilits->spi_write_then_read(ilits->spi, wdata, wlen, NULL, 0) < 0) {
+@@ -385,7 +385,7 @@
+ 
+ 		wlen += index;
+ 
+-		ipio_memcpy(&wdata[index], txbuf, wlen, wlen);
++		ipio_memcpy(&wdata[index], txbuf, wlen - index, wlen - index);
+ 
+ 		/*
+ 		 * NOTE: If TP driver is doing MP test and commanding 0xF1 to FW, we add a checksum
